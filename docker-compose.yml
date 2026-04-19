@@ -1,0 +1,66 @@
+# ARKS Docker Compose Configuration
+# Usage:
+#   Development:  docker compose up
+#   Production:   docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+#   API only:     docker compose up api
+
+services:
+  # Main Streamlit UI
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    ports:
+      - "8501:8501"
+    volumes:
+      # Mount source code for hot reload
+      - .:/app:ro
+      # Persist data between runs
+      - arks_data:/app/data
+      - arks_logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ARK_LOG_LEVEL=${ARK_LOG_LEVEL:-INFO}
+      # API Keys (set in .env file)
+      - MINIMAX_CN_API_KEY=${MINIMAX_CN_API_KEY:-}
+    depends_on:
+      - api
+    networks:
+      - arks_network
+    restart: unless-stopped
+
+  # FastAPI backend service
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    ports:
+      - "8000:8000"
+    volumes:
+      - arks_data:/app/data
+      - arks_logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ARK_LOG_LEVEL=${ARK_LOG_LEVEL:-INFO}
+      - MINIMAX_CN_API_KEY=${MINIMAX_CN_API_KEY:-}
+    networks:
+      - arks_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  arks_data:
+    driver: local
+  arks_logs:
+    driver: local
+
+networks:
+  arks_network:
+    driver: bridge
